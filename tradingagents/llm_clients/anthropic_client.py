@@ -1,3 +1,4 @@
+import os
 from typing import Any, Optional
 
 from langchain_anthropic import ChatAnthropic
@@ -26,12 +27,20 @@ class NormalizedChatAnthropic(ChatAnthropic):
 class AnthropicClient(BaseLLMClient):
     """Client for Anthropic Claude models."""
 
+    _DEFAULT_API_URL = "https://api.anthropic.com"
+
     def __init__(self, model: str, base_url: Optional[str] = None, **kwargs):
         super().__init__(model, base_url, **kwargs)
 
     def get_llm(self) -> Any:
         """Return configured ChatAnthropic instance."""
         llm_kwargs = {"model": self.model}
+
+        env_base_url = os.getenv("ANTHROPIC_BASE_URL")
+        if self.base_url and (
+            not env_base_url or self.base_url.rstrip("/") != self._DEFAULT_API_URL
+        ):
+            llm_kwargs["anthropic_api_url"] = self.base_url
 
         for key in _PASSTHROUGH_KWARGS:
             if key in self.kwargs:
