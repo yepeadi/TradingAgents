@@ -1,9 +1,49 @@
+import warnings
 from typing import Optional
 
 from .base_client import BaseLLMClient
 from .openai_client import OpenAIClient
 from .anthropic_client import AnthropicClient
 from .google_client import GoogleClient
+from .config_loader import load_config, get_config_section
+
+DEFAULT_PROVIDER_TYPES: dict[str, str] = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "google": "google",
+    "xai": "openai",
+    "openrouter": "openai",
+    "ollama": "openai",
+    "lmstudio": "openai",
+}
+
+
+def _load_provider_types() -> dict[str, str]:
+    try:
+        config = load_config()
+        provider_types = get_config_section(config, "LLM_PROVIDER_TYPES", dict)
+        return {
+            str(name).lower(): str(client_type).lower()
+            for name, client_type in provider_types.items()
+        }
+    except RuntimeError as exc:
+        warnings.warn(
+            f"Failed to load LLM_PROVIDER_TYPES from config.json: {exc}. "
+            "Using built-in provider mapping.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        return DEFAULT_PROVIDER_TYPES.copy()
+
+
+_PROVIDER_TYPES: dict[str, str] | None = None
+
+
+def _get_provider_types() -> dict[str, str]:
+    global _PROVIDER_TYPES
+    if _PROVIDER_TYPES is None:
+        _PROVIDER_TYPES = _load_provider_types()
+    return _PROVIDER_TYPES
 
 
 def create_llm_client(
@@ -33,17 +73,15 @@ def create_llm_client(
         ValueError: If provider is not supported
     """
     provider_lower = provider.lower()
+    provider_type = _get_provider_types().get(provider_lower)
 
-    if provider_lower in ("openai", "ollama", "openrouter"):
+    if provider_type == "openai":
         return OpenAIClient(model, base_url, provider=provider_lower, **kwargs)
 
-    if provider_lower == "xai":
-        return OpenAIClient(model, base_url, provider="xai", **kwargs)
-
-    if provider_lower == "anthropic":
+    if provider_type == "anthropic":
         return AnthropicClient(model, base_url, **kwargs)
 
-    if provider_lower == "google":
+    if provider_type == "google":
         return GoogleClient(model, base_url, **kwargs)
 
     raise ValueError(f"Unsupported LLM provider: {provider}")
